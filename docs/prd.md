@@ -56,6 +56,9 @@ Non-goals (this version): native mobile apps, paid plans, ads, chat or social fe
 | P4 | Menus fade while typing |
 | P5 | One-shortcut restart |
 | P6 | Ghost cursor of best run for the same mode, length and content |
+
+Ghost replay follows character position over elapsed time, starts on the
+first keypress, and can be disabled without affecting typing performance.
 | P7 | Result: WPM, raw WPM, accuracy, consistency, change from best, weak keys and pairs |
 | P8 | One-click drill from weak keys |
 

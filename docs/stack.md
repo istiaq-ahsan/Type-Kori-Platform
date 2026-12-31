@@ -76,6 +76,7 @@ stored in PostgreSQL. Refresh is coordinated across browser tabs.
 | GET /api/me/stats | Signed-in user trends and paginated history |
 | GET /api/me/weak-keys | Signed-in weak keys and pairs |
 | GET /api/me/drill | Server-generated weak-key drill text |
+| GET /api/me/personal-best | Signed-in personal-best replay |
 | GET /api/me/stats | Trends and history |
 | GET /api/me/weak-keys | Heatmap and drills |
 | GET /api/leaderboard | Rankings |

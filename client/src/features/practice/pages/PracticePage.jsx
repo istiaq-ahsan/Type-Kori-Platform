@@ -18,6 +18,8 @@ import {
   startSession,
 } from "../api/sessions-api";
 import { saveGuestResult } from "../lib/guest-results";
+import { getPersonalBest } from "../api/personal-bests-api";
+import { GhostCursor } from "../components/GhostCursor";
 
 const TIME_OPTIONS = [15, 30, 60, 120];
 const WORD_OPTIONS = [10, 25, 50, 100];
@@ -33,6 +35,11 @@ function TypingSession({
   const [now, setNow] = useState(() => Date.now());
   const [serverResult, setServerResult] = useState(null);
   const [submitError, setSubmitError] = useState(null);
+  const [ghostEnabled, setGhostEnabled] = useState(true);
+  const [personalBest, setPersonalBest] = useState(null);
+  const [typingStarted, setTypingStarted] = useState(false);
+  const [textContainer, setTextContainer] = useState(null);
+  const [ghostStartTime, setGhostStartTime] = useState(null);
   const submitted = useRef(false);
   const [state, dispatch] = useReducer(
     sessionReducer,
@@ -75,10 +82,43 @@ function TypingSession({
   }, [state.status]);
 
   useEffect(() => {
+    let cancelled = false;
+    const requestMode = `${mode}:${length}:words`;
+
+    if (typingStarted || state.status === SESSION_STATUS.TYPING) {
+      return undefined;
+    }
+
+    getPersonalBest({ mode, length, contentType: "words" })
+      .then((best) => {
+        if (
+          !cancelled &&
+          !typingStarted &&
+          state.status !== SESSION_STATUS.TYPING
+        ) {
+          setPersonalBest(
+            best?.mode === requestMode ? best : null,
+          );
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPersonalBest(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [length, mode, state.status, typingStarted]);
+
+  useEffect(() => {
     onTypingChange(state.status === SESSION_STATUS.TYPING);
   }, [onTypingChange, state.status]);
 
   const restart = useCallback(() => {
+    setGhostStartTime(null);
+    setTypingStarted(false);
     dispatch({ type: "RESTART" });
   }, []);
 
@@ -103,6 +143,10 @@ function TypingSession({
 
       if (state.status === SESSION_STATUS.READY ||
           state.status === SESSION_STATUS.TYPING) {
+        setTypingStarted(true);
+        if (ghostStartTime === null) {
+          setGhostStartTime(performance.now());
+        }
         dispatch({
           type: "KEYSTROKE",
           key: event.key,
@@ -113,7 +157,7 @@ function TypingSession({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [restart, state.status]);
+  }, [ghostStartTime, restart, state.status]);
 
   const elapsedMs =
     state.status === SESSION_STATUS.TYPING && state.startTime !== null
@@ -249,7 +293,30 @@ function TypingSession({
         </span>
       </div>
 
-      <TypingText text={text} typedText={state.typedText} />
+      <label className="mb-3 flex items-center gap-2 text-sm text-untyped">
+        <input
+          type="checkbox"
+          checked={ghostEnabled}
+          onChange={(event) => setGhostEnabled(event.target.checked)}
+        />
+        Ghost cursor
+      </label>
+      <div className="relative" ref={setTextContainer}>
+        <TypingText text={text} typedText={state.typedText} />
+        {personalBest?.replay && (
+          <GhostCursor
+            replay={personalBest.replay}
+            startTime={ghostStartTime}
+            enabled={ghostEnabled}
+            textContainer={textContainer}
+          />
+        )}
+      </div>
+      {!personalBest && (
+        <p className="mt-3 text-sm text-untyped">
+          Complete a verified practice session to unlock a ghost.
+        </p>
+      )}
       <p className="mt-6 text-sm text-untyped">
         Start typing to begin. Backspace is supported.
       </p>
@@ -264,6 +331,7 @@ TypingSession.propTypes = {
   onTypingChange: PropTypes.func.isRequired,
   text: PropTypes.string.isRequired,
   sessionToken: PropTypes.string,
+  ghostEnabled: PropTypes.bool,
 };
 
 function TypingText({ text, typedText }) {
@@ -283,7 +351,11 @@ function TypingText({ text, typedText }) {
         }
 
         return (
-          <span key={`${index}-${character}`} className={color}>
+          <span
+            key={`${index}-${character}`}
+            data-character-index={index}
+            className={color}
+          >
             {character}
           </span>
         );

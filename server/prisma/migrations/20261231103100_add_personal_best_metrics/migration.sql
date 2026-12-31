@@ -1,0 +1,4 @@
+-- AlterTable
+ALTER TABLE "PersonalBest" ADD COLUMN     "accuracy" DOUBLE PRECISION NOT NULL,
+ADD COLUMN     "wpm" DOUBLE PRECISION NOT NULL;
+

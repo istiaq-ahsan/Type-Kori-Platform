@@ -226,7 +226,9 @@ export async function startSession(request, response) {
       userId: request.user?.sub ?? null,
       text,
       source: "PRACTICE",
-      mode: mode === "time" ? `time:${durationSeconds}:words` : `word:${wordCount}`,
+      mode: mode === "time"
+        ? `time:${durationSeconds}:words`
+        : `word:${wordCount}:words`,
       durationMs,
       targetWordCount: mode === "word" ? wordCount : null,
       drill: request.validated.drill ?? false,
@@ -376,6 +378,57 @@ export async function finishSession(request, response) {
         verified: Boolean(issuedSession.userId),
       },
     });
+
+    if (
+      !issuedSession.drill &&
+      issuedSession.source === "PRACTICE" &&
+      issuedSession.userId
+    ) {
+      const replay = keystrokes.map((keystroke) => ({
+        position: keystroke.position,
+        timestamp: keystroke.timestamp - firstTimestamp,
+      }));
+      const existingBest = await transaction.personalBest.findUnique({
+        where: {
+          userId_mode: {
+            userId: issuedSession.userId,
+            mode: issuedSession.mode,
+          },
+        },
+      });
+      const shouldReplace =
+        !existingBest ||
+        Math.round(metrics.wpm * 100) >
+          Math.round(existingBest.wpm * 100) ||
+        (Math.round(metrics.wpm * 100) ===
+          Math.round(existingBest.wpm * 100) &&
+          metrics.accuracy > existingBest.accuracy);
+
+      if (shouldReplace) {
+        await transaction.personalBest.upsert({
+          where: {
+            userId_mode: {
+              userId: issuedSession.userId,
+              mode: issuedSession.mode,
+            },
+          },
+          create: {
+            userId: issuedSession.userId,
+            mode: issuedSession.mode,
+            sessionId: typingSession.id,
+            replay,
+            wpm: metrics.wpm,
+            accuracy: metrics.accuracy,
+          },
+          update: {
+            sessionId: typingSession.id,
+            replay,
+            wpm: metrics.wpm,
+            accuracy: metrics.accuracy,
+          },
+        });
+      }
+    }
 
     const tokenStats = issuedSession.drill
       ? []

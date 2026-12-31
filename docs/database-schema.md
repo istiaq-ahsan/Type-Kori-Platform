@@ -128,6 +128,10 @@ model PersonalBest {
   mode      String
   sessionId String @unique
   replay    Json   // timing of each typed character
+  wpm       Float
+  accuracy  Float   // timing of each typed character
+  wpm       Float
+  accuracy  Float   // timing of each typed character
   user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   session   TypingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
