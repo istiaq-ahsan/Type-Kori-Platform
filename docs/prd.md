@@ -74,6 +74,10 @@ Done when a guest can finish a test and keypresses show with no noticeable delay
 
 All games: shared engine, weak-key word mix, adaptive difficulty, sound and reduced-effects toggles, summary with drill link. Pause except in live races.
 
+Solo Type Race uses word mode only. Verified unpaused races update KeyStat
+but do not update personal bests or practice trends. Paused and guest races
+update no analytics.
+
 ## 9. Growth tracking
 | Metric | Definition |
 | --- | --- |

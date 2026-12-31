@@ -53,6 +53,7 @@ stateDiagram-v2
   Paused --> Playing : resume
   Paused --> Menu : quit
   Playing --> Over : win or lose condition
+  Over --> Menu : exit
   Over --> Countdown : play again
   Over --> Menu : exit
 ```

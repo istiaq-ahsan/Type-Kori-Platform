@@ -83,6 +83,7 @@ model TypingSession {
   createdAt     DateTime      @default(now())
   guestClientId String?       @unique
   drill         Boolean       @default(false)
+  paused        Boolean       @default(false)
 
   user User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   text Text?         @relation(fields: [textId], references: [id])
@@ -106,6 +107,7 @@ model IssuedSession {
   resultId        String?       @unique
   result          Json?
   drill           Boolean       @default(false)
+  paused          Boolean       @default(false)
   createdAt       DateTime      @default(now())
 
   user User? @relation(fields: [userId], references: [id], onDelete: Cascade)

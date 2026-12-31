@@ -235,6 +235,123 @@ describe("session API", () => {
     expect(prisma.personalBest.upsert).not.toHaveBeenCalled();
   });
 
+  it("does not update personal best for a verified race", async () => {
+    prisma.issuedSession.findUnique.mockResolvedValue({
+      id: "race-session",
+      userId: "user-1",
+      text: "a",
+      source: "GAME",
+      mode: "word:25:words",
+      durationMs: 15000,
+      targetWordCount: null,
+      expiresAt: new Date(Date.now() + 60000),
+      consumedAt: null,
+      resultId: null,
+      result: null,
+      drill: false,
+      paused: false,
+    });
+    prisma.issuedSession.updateMany.mockResolvedValue({ count: 1 });
+    prisma.typingSession.create.mockImplementation(({ data }) =>
+      Promise.resolve(data),
+    );
+    prisma.keyStat.upsert.mockResolvedValue({});
+    prisma.user.update.mockResolvedValue({});
+
+    await request(app)
+      .post("/api/sessions/finish")
+      .set("authorization", `Bearer ${signAccessToken({
+        id: "user-1",
+        email: "user@example.com",
+      })}`)
+      .send({
+        sessionToken: signSessionToken({
+          jti: "race-session",
+          sub: "user-1",
+        }),
+        keystrokes: makeKeystrokes(),
+        finishedAt: 16000,
+        finishedReason: "time",
+        paused: false,
+      })
+      .expect(200);
+
+    expect(prisma.personalBest.upsert).not.toHaveBeenCalled();
+  });
+
+  it("marks paused race results unverified", async () => {
+    prisma.issuedSession.findUnique.mockResolvedValue({
+      id: "paused-race",
+      userId: "user-1",
+      text: "a",
+      source: "GAME",
+      mode: "word:25:words",
+      durationMs: 15000,
+      targetWordCount: null,
+      expiresAt: new Date(Date.now() + 60000),
+      consumedAt: null,
+      resultId: null,
+      result: null,
+      drill: false,
+      paused: true,
+    });
+    prisma.issuedSession.updateMany.mockResolvedValue({ count: 1 });
+    prisma.typingSession.create.mockImplementation(({ data }) =>
+      Promise.resolve(data),
+    );
+
+    const response = await request(app)
+      .post("/api/sessions/finish")
+      .set("authorization", `Bearer ${signAccessToken({
+        id: "user-1",
+        email: "user@example.com",
+      })}`)
+      .send({
+        sessionToken: signSessionToken({
+          jti: "paused-race",
+          sub: "user-1",
+        }),
+        keystrokes: makeKeystrokes(),
+        finishedAt: 16000,
+        finishedReason: "time",
+        paused: true,
+      })
+      .expect(200);
+
+    expect(response.body.verified).toBe(false);
+  });
+
+  it("does not create a second result for a reused token", async () => {
+    prisma.issuedSession.findUnique.mockResolvedValue({
+      id: "race-session",
+      userId: null,
+      text: "a",
+      source: "GAME",
+      mode: "word:25:words",
+      durationMs: 0,
+      targetWordCount: 25,
+      expiresAt: new Date(Date.now() + 60000),
+      consumedAt: new Date(),
+      resultId: "race-session",
+      result: { id: "race-session", verified: false },
+    });
+
+    const response = await request(app)
+      .post("/api/sessions/finish")
+      .send({
+        sessionToken: signSessionToken({
+          jti: "race-session",
+          sub: "guest",
+        }),
+        keystrokes: makeKeystrokes(),
+        finishedAt: 16000,
+        finishedReason: "time",
+      })
+      .expect(200);
+
+    expect(response.body.id).toBe("race-session");
+  });
+
   it("rejects a signed-in token used by another user", async () => {
     prisma.issuedSession.findUnique.mockResolvedValue({
       id: "session-1",

@@ -9,6 +9,7 @@ import { LeaderboardPage } from "../features/leaderboard/pages/LeaderboardPage";
 import { ProfilePage } from "../features/profile/pages/ProfilePage";
 import { SettingsPage } from "../features/settings/pages/SettingsPage";
 import { AuthPage } from "../features/auth/pages/AuthPage";
+import { TypeRacePage } from "../features/games/type-race/pages/TypeRacePage";
 
 export function Router() {
   return (
@@ -18,6 +19,7 @@ export function Router() {
         <Routes>
           <Route path="/" element={<PracticePage />} />
           <Route path="/games" element={<GamesPage />} />
+          <Route path="/games/type-race" element={<TypeRacePage />} />
           <Route path="/games/:slug" element={<GamePage />} />
           <Route path="/race/:code" element={<RacePage />} />
           <Route path="/stats" element={<StatsPage />} />

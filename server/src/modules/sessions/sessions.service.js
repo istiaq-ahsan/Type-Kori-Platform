@@ -213,7 +213,8 @@ export async function startSession(request, response) {
     return;
   }
 
-  const { mode, durationSeconds, wordCount } = request.validated;
+  const { mode, durationSeconds, wordCount, source = "PRACTICE" } =
+    request.validated;
   const durationMs =
     mode === "time" ? durationSeconds * 1000 : 0;
   const text = createText(mode, durationSeconds, wordCount);
@@ -225,13 +226,14 @@ export async function startSession(request, response) {
       id,
       userId: request.user?.sub ?? null,
       text,
-      source: "PRACTICE",
+      source,
       mode: mode === "time"
         ? `time:${durationSeconds}:words`
         : `word:${wordCount}:words`,
       durationMs,
       targetWordCount: mode === "word" ? wordCount : null,
       drill: request.validated.drill ?? false,
+      paused: request.validated.paused ?? false,
       expiresAt,
     },
   });
@@ -309,6 +311,7 @@ export async function finishSession(request, response) {
   }
 
   if (
+    issuedSession.source === "PRACTICE" &&
     finishedReason === "time" &&
     (elapsedMs < issuedSession.durationMs - 2000 ||
       elapsedMs > issuedSession.durationMs + 5000)
@@ -333,12 +336,15 @@ export async function finishSession(request, response) {
     elapsedMs,
   );
   const resultId = issuedSession.id;
+  const verified =
+    Boolean(issuedSession.userId) && !request.validated.paused;
   const resultPayload = {
     id: resultId,
     ...metrics,
     durationMs: elapsedMs,
-    verified: Boolean(issuedSession.userId),
+    verified,
     drill: issuedSession.drill,
+    paused: request.validated.paused ?? false,
   };
 
   const result = await prisma.$transaction(async (transaction) => {
@@ -368,16 +374,21 @@ export async function finishSession(request, response) {
       data: {
         id: resultId,
         userId: issuedSession.userId,
-        source: "PRACTICE",
         mode: issuedSession.mode,
         wpm: metrics.wpm,
         rawWpm: metrics.rawWpm,
         accuracy: metrics.accuracy,
         consistency: metrics.consistency,
         durationMs: elapsedMs,
-        verified: Boolean(issuedSession.userId),
+        verified,
+        paused: request.validated.paused ?? false,
+        source: issuedSession.source,
       },
     });
+
+    if (!verified) {
+      return typingSession;
+    }
 
     if (
       !issuedSession.drill &&
@@ -430,9 +441,12 @@ export async function finishSession(request, response) {
       }
     }
 
-    const tokenStats = issuedSession.drill
-      ? []
-      : getKeystrokeTokens(
+    const tokenStats =
+      issuedSession.drill ||
+      request.validated.paused ||
+      issuedSession.userId === null
+        ? []
+        : getKeystrokeTokens(
           issuedSession.text,
           keystrokes,
         );

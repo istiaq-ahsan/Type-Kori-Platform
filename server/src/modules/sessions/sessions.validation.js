@@ -3,6 +3,8 @@ import { z } from "zod";
 export const startSchema = z.object({
   mode: z.enum(["time", "word"]),
   drill: z.boolean().optional(),
+  source: z.enum(["PRACTICE", "GAME"]).optional(),
+  paused: z.boolean().optional(),
   durationSeconds: z
     .number()
     .int()
@@ -43,6 +45,7 @@ export const finishSchema = z.object({
   finishedAt: z.number().finite(),
   finishedReason: z.enum(["time", "text"]),
   timezone: z.string().max(64).optional(),
+  paused: z.boolean().optional(),
 });
 
 export const guestImportSchema = z.object({
