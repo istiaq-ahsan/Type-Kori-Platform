@@ -116,6 +116,13 @@ model KeyStat {
   @@id([userId, token])
 }
 
+Verified typing sessions atomically update `KeyStat` with attempts, errors,
+and total delay. Errors remain attached to the expected key even when corrected
+with backspace. The first keypress and delays over two seconds are excluded.
+
+For weak-key scoring, `userAvgDelay` is the user's average delay across all
+single keys, with a separate average across all pairs.
+
 model PersonalBest {
   userId    String
   mode      String

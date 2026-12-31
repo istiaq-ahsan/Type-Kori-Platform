@@ -170,6 +170,43 @@ function scoreSession(text, keystrokes, elapsedMs) {
   };
 }
 
+function getKeystrokeTokens(text, keystrokes) {
+  const tokens = [];
+
+  for (let index = 0; index < keystrokes.length; index += 1) {
+    const keystroke = keystrokes[index];
+    const expectedKey = text[keystroke.position] || keystroke.expectedKey;
+    const previous = index > 0 ? keystrokes[index - 1] : null;
+    const delay =
+      previous && keystroke.timestamp - previous.timestamp <= 2000
+        ? keystroke.timestamp - previous.timestamp
+        : null;
+
+    tokens.push({
+      token: expectedKey,
+      error: keystroke.key !== expectedKey,
+      delay,
+    });
+
+    if (index > 0) {
+      const pair = `${text[keystrokes[index - 1].position] || ""}${expectedKey}`;
+      const pairPrevious = keystrokes[index - 1];
+      const pairDelay =
+        keystroke.timestamp - pairPrevious.timestamp <= 2000
+          ? keystroke.timestamp - pairPrevious.timestamp
+          : null;
+
+      tokens.push({
+        token: pair,
+        error: keystroke.key !== expectedKey,
+        delay: pairDelay,
+      });
+    }
+  }
+
+  return tokens;
+}
+
 export async function startSession(request, response) {
   if (request.authError) {
     response.status(401).json({ error: "Authentication required" });
@@ -192,6 +229,7 @@ export async function startSession(request, response) {
       mode: mode === "time" ? `time:${durationSeconds}:words` : `word:${wordCount}`,
       durationMs,
       targetWordCount: mode === "word" ? wordCount : null,
+      drill: request.validated.drill ?? false,
       expiresAt,
     },
   });
@@ -298,6 +336,7 @@ export async function finishSession(request, response) {
     ...metrics,
     durationMs: elapsedMs,
     verified: Boolean(issuedSession.userId),
+    drill: issuedSession.drill,
   };
 
   const result = await prisma.$transaction(async (transaction) => {
@@ -323,7 +362,7 @@ export async function finishSession(request, response) {
       return resultPayload;
     }
 
-    return transaction.typingSession.create({
+    const typingSession = await transaction.typingSession.create({
       data: {
         id: resultId,
         userId: issuedSession.userId,
@@ -337,6 +376,69 @@ export async function finishSession(request, response) {
         verified: Boolean(issuedSession.userId),
       },
     });
+
+    const tokenStats = issuedSession.drill
+      ? []
+      : getKeystrokeTokens(
+          issuedSession.text,
+          keystrokes,
+        );
+    const singleKeyDelays = tokenStats
+      .filter((item) => item.token.length === 1 && item.delay !== null)
+      .map((item) => item.delay);
+    const pairDelays = tokenStats
+      .filter((item) => item.token.length === 2 && item.delay !== null)
+      .map((item) => item.delay);
+    const userAverageDelay =
+      singleKeyDelays.length > 0
+        ? singleKeyDelays.reduce((sum, delay) => sum + delay, 0) /
+          singleKeyDelays.length
+        : 0;
+    const userPairAverageDelay =
+      pairDelays.length > 0
+        ? pairDelays.reduce((sum, delay) => sum + delay, 0) /
+          pairDelays.length
+        : 0;
+
+    for (const item of tokenStats) {
+      const averageDelay =
+        item.token.length === 1
+          ? userAverageDelay
+          : userPairAverageDelay;
+
+      await transaction.keyStat.upsert({
+        where: {
+          userId_token: {
+            userId: issuedSession.userId,
+            token: item.token,
+          },
+        },
+        create: {
+          userId: issuedSession.userId,
+          token: item.token,
+          attempts: 1,
+          errors: item.error ? 1 : 0,
+          totalDelayMs: item.delay ?? 0,
+        },
+        update: {
+          attempts: { increment: 1 },
+          errors: item.error ? { increment: 1 } : undefined,
+          totalDelayMs:
+            item.delay === null
+              ? undefined
+              : { increment: item.delay },
+        },
+      });
+    }
+
+    await transaction.user.update({
+      where: { id: issuedSession.userId },
+      data: {
+        timezone: request.validated.timezone || "UTC",
+      },
+    });
+
+    return typingSession;
   });
 
   response.json(result);

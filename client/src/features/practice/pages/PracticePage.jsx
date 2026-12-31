@@ -139,6 +139,7 @@ function TypingSession({
       keystrokes: state.keystrokes,
       finishedAt: Date.now(),
       finishedReason: state.finishedReason,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     };
 
     if (!sessionToken) {

@@ -109,6 +109,10 @@ Typing-session scoring is authoritative on the server. Session tokens are
 one-time and expire after idle time; guest results remain unverified when
 imported.
 
+The dashboard includes verified-session trends, a keyboard heatmap, history,
+and weak-key drills. Imported guest results appear in history as unverified
+and do not affect trends or KeyStat data.
+
 ## 12. Quality requirements
 - Keypress to screen under 16 ms (target); games aim for 60 fps.
 - Server recalculates scores, checks timing, rejects suspicious input, rate-limits. This reduces cheating, not eliminates it.

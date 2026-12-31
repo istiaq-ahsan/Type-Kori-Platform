@@ -73,6 +73,9 @@ stored in PostgreSQL. Refresh is coordinated across browser tabs.
 | POST /api/sessions/start | Issue text and signed session token |
 | POST /api/sessions/finish | Submit keystrokes, get score |
 | POST /api/sessions/import | Import guest results as unverified |
+| GET /api/me/stats | Signed-in user trends and paginated history |
+| GET /api/me/weak-keys | Signed-in weak keys and pairs |
+| GET /api/me/drill | Server-generated weak-key drill text |
 | GET /api/me/stats | Trends and history |
 | GET /api/me/weak-keys | Heatmap and drills |
 | GET /api/leaderboard | Rankings |

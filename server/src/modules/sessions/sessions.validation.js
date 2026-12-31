@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const startSchema = z.object({
   mode: z.enum(["time", "word"]),
+  drill: z.boolean().optional(),
   durationSeconds: z
     .number()
     .int()
@@ -33,6 +34,7 @@ export const keystrokeSchema = z.object({
   key: z.string().min(1).max(16),
   timestamp: z.number().finite(),
   position: z.number().int().nonnegative(),
+  expectedKey: z.string().min(1).max(16).optional(),
 });
 
 export const finishSchema = z.object({
@@ -40,6 +42,7 @@ export const finishSchema = z.object({
   keystrokes: z.array(keystrokeSchema).min(1).max(10000),
   finishedAt: z.number().finite(),
   finishedReason: z.enum(["time", "text"]),
+  timezone: z.string().max(64).optional(),
 });
 
 export const guestImportSchema = z.object({

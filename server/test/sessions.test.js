@@ -19,6 +19,12 @@ const prisma = vi.hoisted(() => ({
     create: vi.fn(),
     findMany: vi.fn(),
   },
+  keyStat: {
+    upsert: vi.fn(),
+  },
+  user: {
+    update: vi.fn(),
+  },
   $transaction: vi.fn(),
 }));
 
@@ -112,6 +118,8 @@ describe("session API", () => {
       result: null,
     });
     prisma.issuedSession.updateMany.mockResolvedValue({ count: 1 });
+    prisma.keyStat.upsert.mockResolvedValue({});
+    prisma.user.update.mockResolvedValue({});
     prisma.typingSession.create.mockImplementation(({ data }) =>
       Promise.resolve(data),
     );
