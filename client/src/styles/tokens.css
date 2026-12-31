@@ -1,0 +1,56 @@
+:root {
+  --bg: #0e1018;
+  --surface: #171a26;
+  --untyped: #7a829e;
+  --typed: #e8eaf2;
+  --accent: #7c6cff;
+  --highlight: #2ee6c5;
+  --error: #ff5c7a;
+
+  --font-mono-family: "JetBrains Mono", ui-monospace, monospace;
+  --font-ui-family: "Inter", system-ui, sans-serif;
+  --font-display-family: "Space Grotesk", system-ui, sans-serif;
+}
+
+[data-theme="paper"] {
+  --bg: #f7f1e3;
+  --surface: #efe7d3;
+  --untyped: #6f6757;
+  --typed: #1f1b16;
+  --accent: #5b46d9;
+  --highlight: #0f766e;
+  --error: #c0264a;
+}
+
+[data-theme="terminal"] {
+  --bg: #050806;
+  --surface: #0d1410;
+  --untyped: #5c8a68;
+  --typed: #d6ffe0;
+  --accent: #39ff88;
+  --highlight: #b8ff5c;
+  --error: #ff6b6b;
+}
+
+[data-theme="sakura"] {
+  --bg: #fff4f6;
+  --surface: #ffe6eb;
+  --untyped: #8c6670;
+  --typed: #3a2229;
+  --accent: #b83a68;
+  --highlight: #7a4fb5;
+  --error: #b3261e;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-untyped: var(--untyped);
+  --color-typed: var(--typed);
+  --color-accent: var(--accent);
+  --color-highlight: var(--highlight);
+  --color-error: var(--error);
+  --font-mono: var(--font-mono-family);
+  --font-sans: var(--font-ui-family);
+  --font-display: var(--font-display-family);
+}

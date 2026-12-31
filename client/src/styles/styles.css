@@ -1,0 +1,39 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght400;500;600&family=JetBrains+Mono:wght400;500&family=Space+Grotesk:wght500;600;700&display=swap");
+@import "tailwindcss";
+@import "./tokens.css";
+
+@layer base {
+  :root {
+    color: var(--typed);
+    background: var(--bg);
+    font-family: var(--font-ui-family);
+  }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    min-height: 100vh;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display-family);
+  }
+
+  code,
+  pre {
+    font-family: var(--font-mono-family);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+    }
+  }
+}

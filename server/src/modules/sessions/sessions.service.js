@@ -1,0 +1,386 @@
+import crypto from "node:crypto";
+import { prisma } from "../../lib/prisma.js";
+import {
+  calculateAccuracy,
+  calculateConsistency,
+  calculateRawWpm,
+  calculateWpm,
+} from "../../../../shared/metrics.js";
+import { signSessionToken, verifySessionToken } from "../../lib/session-token.js";
+
+const WORDS = [
+  "about",
+  "above",
+  "accept",
+  "across",
+  "action",
+  "after",
+  "again",
+  "almost",
+  "always",
+  "among",
+  "answer",
+  "around",
+  "because",
+  "before",
+  "begin",
+  "better",
+  "between",
+  "build",
+  "carry",
+  "change",
+  "city",
+  "close",
+  "common",
+  "could",
+  "course",
+  "create",
+  "current",
+  "develop",
+  "different",
+  "direct",
+  "during",
+  "earth",
+  "easy",
+  "enough",
+  "every",
+  "example",
+  "family",
+  "field",
+  "first",
+  "follow",
+  "friend",
+  "future",
+  "great",
+  "group",
+  "happy",
+  "heart",
+  "house",
+  "human",
+  "idea",
+  "important",
+  "inside",
+  "interest",
+  "large",
+  "learn",
+  "leave",
+  "letter",
+  "light",
+  "little",
+  "long",
+  "look",
+  "machine",
+  "make",
+  "minute",
+  "move",
+  "never",
+  "night",
+  "number",
+  "often",
+  "only",
+  "other",
+  "people",
+  "person",
+  "place",
+  "point",
+  "possible",
+  "power",
+  "present",
+  "problem",
+  "program",
+  "public",
+  "question",
+  "right",
+  "river",
+  "room",
+  "school",
+  "second",
+  "seem",
+  "simple",
+  "small",
+  "special",
+  "start",
+  "story",
+  "study",
+  "system",
+  "their",
+  "there",
+  "thing",
+  "think",
+  "through",
+  "today",
+  "together",
+  "until",
+  "water",
+  "where",
+  "while",
+  "world",
+  "write",
+  "year",
+  "young",
+];
+
+function createText(mode, durationSeconds, wordCount) {
+  const count = mode === "time" ? 160 : wordCount;
+  return Array.from(
+    { length: count },
+    (_, index) => WORDS[index % WORDS.length],
+  ).join(" ");
+}
+
+function calculatePerSecondWpm(keystrokes, elapsedMs) {
+  const seconds = Math.max(1, Math.ceil(elapsedMs / 1000));
+  const buckets = Array(seconds).fill(0);
+  const start = keystrokes[0].timestamp;
+
+  for (const keystroke of keystrokes) {
+    const second = Math.floor((keystroke.timestamp - start) / 1000);
+    if (second >= 0 && second < buckets.length && keystroke.correct) {
+      buckets[second] += 1;
+    }
+  }
+
+  return buckets.map((correct) => calculateWpm(correct, 1000));
+}
+
+function scoreSession(text, keystrokes, elapsedMs) {
+  const firstTimestamp = keystrokes[0].timestamp;
+  const scoredKeystrokes = keystrokes.map((keystroke) => ({
+    ...keystroke,
+    correct: keystroke.key === text[keystroke.position],
+  }));
+  const correctCharacters = scoredKeystrokes.filter(
+    (keystroke) => keystroke.correct,
+  ).length;
+  const totalCharacters = scoredKeystrokes.length;
+
+  return {
+    wpm: calculateWpm(correctCharacters, elapsedMs),
+    rawWpm: calculateRawWpm(totalCharacters, elapsedMs),
+    accuracy: calculateAccuracy(correctCharacters, totalCharacters),
+    consistency: calculateConsistency(
+      calculatePerSecondWpm(
+        scoredKeystrokes.map((keystroke) => ({
+          ...keystroke,
+          timestamp: keystroke.timestamp - firstTimestamp,
+        })),
+        elapsedMs,
+      ),
+    ),
+  };
+}
+
+export async function startSession(request, response) {
+  if (request.authError) {
+    response.status(401).json({ error: "Authentication required" });
+    return;
+  }
+
+  const { mode, durationSeconds, wordCount } = request.validated;
+  const durationMs =
+    mode === "time" ? durationSeconds * 1000 : 0;
+  const text = createText(mode, durationSeconds, wordCount);
+  const id = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+
+  await prisma.issuedSession.create({
+    data: {
+      id,
+      userId: request.user?.sub ?? null,
+      text,
+      source: "PRACTICE",
+      mode: mode === "time" ? `time:${durationSeconds}:words` : `word:${wordCount}`,
+      durationMs,
+      targetWordCount: mode === "word" ? wordCount : null,
+      expiresAt,
+    },
+  });
+
+  response.status(201).json({
+    sessionToken: signSessionToken({
+      jti: id,
+      sub: request.user?.sub ?? "guest",
+    }),
+    text,
+    expiresAt,
+  });
+}
+
+export async function finishSession(request, response) {
+  if (request.authError) {
+    response.status(401).json({ error: "Authentication required" });
+    return;
+  }
+
+  let claims;
+  try {
+    claims = verifySessionToken(request.validated.sessionToken);
+  } catch {
+    response.status(401).json({ error: "Invalid or expired session token" });
+    return;
+  }
+
+  const issuedSession = await prisma.issuedSession.findUnique({
+    where: { id: claims.jti },
+  });
+
+  if (!issuedSession) {
+    response.status(404).json({ error: "Session not found" });
+    return;
+  }
+
+  if (
+    issuedSession.expiresAt <= new Date() ||
+    (issuedSession.userId && issuedSession.userId !== request.user?.sub)
+  ) {
+    response.status(403).json({ error: "Session token is not valid for this user" });
+    return;
+  }
+
+  const existingResult =
+    issuedSession.consumedAt && issuedSession.result
+      ? issuedSession.result
+      : issuedSession.consumedAt && issuedSession.resultId
+        ? await prisma.typingSession.findUnique({
+            where: { id: issuedSession.resultId },
+          })
+        : null;
+
+  if (existingResult) {
+    response.json(existingResult);
+    return;
+  }
+
+  const { keystrokes, finishedAt, finishedReason } = request.validated;
+  const firstTimestamp = Math.min(...keystrokes.map((key) => key.timestamp));
+  const lastTimestamp = Math.max(...keystrokes.map((key) => key.timestamp));
+  const elapsedMs = finishedAt - firstTimestamp;
+  const orderedPositions = keystrokes.map((key) => key.position);
+  const expectedPositions = orderedPositions.map((_, index) => index);
+
+  if (
+    firstTimestamp > finishedAt ||
+    lastTimestamp > finishedAt ||
+    elapsedMs < 0 ||
+    JSON.stringify(orderedPositions) !== JSON.stringify(expectedPositions)
+  ) {
+    response.status(400).json({ error: "Invalid keystroke timing" });
+    return;
+  }
+
+  if (
+    finishedReason === "time" &&
+    (elapsedMs < issuedSession.durationMs - 2000 ||
+      elapsedMs > issuedSession.durationMs + 5000)
+  ) {
+    response.status(400).json({ error: "Invalid session timing" });
+    return;
+  }
+
+  if (
+    finishedReason === "text" &&
+    issuedSession.targetWordCount &&
+    keystrokes.map((keystroke) => keystroke.key).join("").trim().split(/\s+/).length <
+      issuedSession.targetWordCount
+  ) {
+    response.status(400).json({ error: "Session is incomplete" });
+    return;
+  }
+
+  const metrics = scoreSession(
+    issuedSession.text,
+    keystrokes,
+    elapsedMs,
+  );
+  const resultId = issuedSession.id;
+  const resultPayload = {
+    id: resultId,
+    ...metrics,
+    durationMs: elapsedMs,
+    verified: Boolean(issuedSession.userId),
+  };
+
+  const result = await prisma.$transaction(async (transaction) => {
+    const consumed = await transaction.issuedSession.updateMany({
+      where: {
+        id: issuedSession.id,
+        consumedAt: null,
+      },
+      data: {
+        consumedAt: new Date(),
+        resultId,
+        result: issuedSession.userId ? undefined : resultPayload,
+      },
+    });
+
+    if (consumed.count === 0) {
+      return transaction.typingSession.findUnique({
+        where: { id: resultId },
+      });
+    }
+
+    if (!issuedSession.userId) {
+      return resultPayload;
+    }
+
+    return transaction.typingSession.create({
+      data: {
+        id: resultId,
+        userId: issuedSession.userId,
+        source: "PRACTICE",
+        mode: issuedSession.mode,
+        wpm: metrics.wpm,
+        rawWpm: metrics.rawWpm,
+        accuracy: metrics.accuracy,
+        consistency: metrics.consistency,
+        durationMs: elapsedMs,
+        verified: Boolean(issuedSession.userId),
+      },
+    });
+  });
+
+  response.json(result);
+}
+
+export async function importGuestResults(request, response) {
+  const results = request.validated.results;
+  const imported = await prisma.$transaction(async (transaction) => {
+    const existing = await transaction.typingSession.findMany({
+      where: {
+        guestClientId: {
+          in: results.map((result) => result.clientId),
+        },
+      },
+      select: { guestClientId: true },
+    });
+    const existingIds = new Set(existing.map((item) => item.guestClientId));
+
+    const created = [];
+    for (const result of results) {
+      if (existingIds.has(result.clientId)) {
+        continue;
+      }
+
+      created.push(
+        await transaction.typingSession.create({
+          data: {
+            userId: request.user.sub,
+            guestClientId: result.clientId,
+            source: result.source,
+            mode: result.mode,
+            wpm: result.wpm,
+            rawWpm: result.rawWpm,
+            accuracy: result.accuracy,
+            consistency: result.consistency,
+            durationMs: result.durationMs,
+            verified: false,
+          },
+        }),
+      );
+    }
+
+    return created;
+  });
+
+  response.status(201).json({ imported: imported.length });
+}

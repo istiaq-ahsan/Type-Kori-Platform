@@ -1,0 +1,33 @@
+{
+  "name": "@typing-platform/server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "argon2": "latest",
+    "cookie-parser": "latest",
+    "cors": "latest",
+    "dotenv": "latest",
+    "express": "latest",
+    "express-rate-limit": "latest",
+    "google-auth-library": "latest",
+    "jsonwebtoken": "latest",
+    "pg": "^8.23.1",
+    "prisma": "^7.10.1",
+    "zod": "latest"
+  },
+  "devDependencies": {
+    "eslint": "latest",
+    "globals": "latest",
+    "supertest": "latest",
+    "vitest": "latest"
+  }
+}
